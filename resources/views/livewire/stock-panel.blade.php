@@ -34,6 +34,37 @@
                     </p>
                 @endunless
 
+                @if ($counted)
+                    <div class="flex items-center justify-between gap-4" style="margin-top: 1rem" @if ($syncWaiting) wire:poll.15s.visible @endif>
+                        <div>
+                            @if ($onHand !== null)
+                                <p class="text-sm text-gray-500 dark:text-gray-400">In stock</p>
+                                <p class="text-gray-950 dark:text-white" style="font-size: 1.875rem; line-height: 2.25rem; font-weight: 600; font-variant-numeric: tabular-nums">{{ $onHand }}</p>
+                            @endif
+                            <p class="text-sm text-gray-500 dark:text-gray-400">
+                                @if ($syncWaiting)
+                                    Sync requested. Waiting for the dashboard.
+                                @elseif ($level === null)
+                                    Sales aren’t taken off yet. Waiting for the first sync.
+                                @elseif ($onHand === null)
+                                    The number updates at the next sync.
+                                @else
+                                    Sales taken off {{ $level->as_of->diffForHumans() }}.
+                                @endif
+                            </p>
+                            @if ($level?->sales_missing)
+                                <p class="text-sm text-danger-600 dark:text-danger-400">Some sales are missing, so this may be too high. Count it again to fix it.</p>
+                            @endif
+                        </div>
+
+                        @if ($isAdmin)
+                            <x-filament::button color="gray" style="min-height: 2.75rem; flex-shrink: 0; white-space: nowrap" wire:click="requestSync" :disabled="$syncWaiting">
+                                Sync now
+                            </x-filament::button>
+                        @endif
+                    </div>
+                @endif
+
                 <form wire:submit="save" class="space-y-4" style="margin-top: 1rem">
                     <fieldset>
                         <legend class="sr-only">What do you want to record?</legend>

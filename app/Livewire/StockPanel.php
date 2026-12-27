@@ -7,7 +7,10 @@ use App\Filament\Pages\FindProducts;
 use App\Models\Pricebook\Sku;
 use App\Models\Stock\StockEntry;
 use App\Models\Stock\StockItem;
+use App\Models\Stock\StockLevel;
+use App\Models\Stock\StockSyncState;
 use App\Models\User;
+use App\Services\Stock\StockOnHand;
 use App\Services\Stock\StockRecorder;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
@@ -128,9 +131,24 @@ class StockPanel extends Component
             ->send();
     }
 
-    public function render(): View
+    /** Asks the dashboard, which makes every connection, to sync in the next minute. */
+    public function requestSync(): void
     {
-        $tracked = StockItem::isTracked($this->itemNumber);
+        abort_unless($this->isAdmin(), 403);
+
+        StockSyncState::request($this->user());
+
+        Notification::make()
+            ->title('Sync requested')
+            ->body('The dashboard picks it up within a minute or two.')
+            ->success()
+            ->send();
+    }
+
+    public function render(StockOnHand $stock): View
+    {
+        $item = StockItem::query()->where('item_number', $this->itemNumber)->where('is_tracked', true)->first();
+        $tracked = $item !== null;
 
         return view('livewire.stock-panel', [
             'tracked' => $tracked,
@@ -148,9 +166,14 @@ class StockPanel extends Component
                     ->limit(self::RECENT)
                     ->get()
                 : collect(),
+            'onHand' => $tracked ? $stock->for($this->itemNumber) : null,
+            'level' => $tracked ? StockLevel::query()->where('item_number', $this->itemNumber)->first() : null,
+            'syncWaiting' => $tracked && StockSyncState::current()->isWaiting(),
+            // A count from before tracking was last turned on is out of date.
             'counted' => $tracked && StockEntry::query()
                 ->where('item_number', $this->itemNumber)
                 ->where('type', StockEntryType::Count->value)
+                ->when($item?->tracked_since, fn ($query, $since) => $query->where('occurred_at', '>=', $since))
                 ->whereDoesntHave('undoneBy')
                 ->exists(),
         ]);
