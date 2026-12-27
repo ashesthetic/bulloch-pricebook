@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\SkuResource\Pages;
 
 use App\Filament\Resources\SkuResource;
+use App\Models\Stock\StockItem;
+use App\Services\Stock\StockRecorder;
 use App\Support\UpcBarcode;
 use Filament\Actions;
 use Filament\Notifications\Notification;
@@ -35,8 +37,48 @@ class EditSku extends EditRecord
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Cancel')
                 ->action(fn () => null),
+            $this->stockTrackingAction(),
             Actions\DeleteAction::make(),
         ];
+    }
+
+    /**
+     * The same switch as the Stock box on Find Products. It saves on its own,
+     * to the stock tables only, so the product isn't saved or re-synced.
+     */
+    private function stockTrackingAction(): Actions\Action
+    {
+        $tracked = fn (): bool => StockItem::isTracked($this->getRecord()->item_number);
+
+        return Actions\Action::make('toggleStockTracking')
+            ->label(fn (): string => $tracked() ? 'Stop tracking stock' : 'Track stock')
+            ->icon('heroicon-o-archive-box')
+            ->color(fn (): string => $tracked() ? 'gray' : 'primary')
+            ->visible(fn (): bool => (bool) auth()->user()?->hasRole(['super_admin', 'admin']))
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => $tracked() ? 'Stop tracking stock?' : 'Track stock for this product?')
+            ->modalDescription(function () use ($tracked): string {
+                if ($tracked()) {
+                    return 'Past stock entries are kept.';
+                }
+
+                $barcodes = $this->getRecord()->upcs()->count();
+
+                return $barcodes > 1
+                    ? "{$barcodes} barcodes share this product, so their stock is counted together. The register doesn’t say which one was sold."
+                    : 'Staff will be able to receive, count and waste it on Find Products.';
+            })
+            ->modalSubmitActionLabel(fn (): string => $tracked() ? 'Stop tracking' : 'Track stock')
+            ->action(function (StockRecorder $recorder) use ($tracked): void {
+                $turnOn = ! $tracked();
+                $recorder->setTracking($this->getRecord()->item_number, $turnOn, auth()->user());
+
+                Notification::make()
+                    ->title($turnOn ? 'Stock tracking is on' : 'Stock tracking is off')
+                    ->body($turnOn ? 'Count it on Find Products to set its starting stock.' : 'Past entries are kept.')
+                    ->success()
+                    ->send();
+            });
     }
 
     public function generateScanToken(): void

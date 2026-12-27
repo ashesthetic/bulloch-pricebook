@@ -216,6 +216,15 @@
         </div>
     @endif
 
+    {{-- Stock: tracking switch, receive, count, waste --}}
+    @if ($product !== null)
+        <livewire:stock-panel
+            :item-number="$product['item_number']"
+            :upc="$product['upc']"
+            :key="'stock-'.$product['item_number'].'-'.$product['upc']"
+        />
+    @endif
+
     {{-- Result: not found --}}
     @if ($notFound)
         <div class="rounded-xl bg-warning-50 ring-1 ring-warning-200 dark:bg-warning-400/10 dark:ring-warning-400/30 p-6">
